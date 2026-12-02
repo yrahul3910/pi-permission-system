@@ -4,7 +4,7 @@
 
 This is a fork of the pi-permission-system extension available on npm. This fork is distributed through Git, not npm; the npm package installs upstream.
 
-Current release: **0.9.0+upstream.0.8.0**, based on upstream **0.8.0**. The version before `+` tracks this fork's releases; the build metadata identifies the upstream base.
+Current release: **0.9.1+upstream.0.8.0**, based on upstream **0.8.0**. The version before `+` tracks this fork's releases; the build metadata identifies the upstream base.
 
 ### Fork changes
 
