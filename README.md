@@ -360,7 +360,7 @@ Notifications are delivered with the platform-native notifier and therefore do n
 
 > **Recommended on macOS: install `terminal-notifier`** (`brew install terminal-notifier`). When present, the extension uses it automatically. It is preferred over the `osascript` fallback because `osascript` posts notifications as "Script Editor": clicking one launches Script Editor's open-file dialog, and Script Editor must be granted notification permission in **System Settings → Notifications** or the notification is silently dropped. `terminal-notifier` has its own notification identity, and clicking a notification reactivates your terminal (e.g. Ghostty) instead of opening a file dialog.
 
-**Focus detection.** To avoid notifying you when you *are* looking at the tab, the extension enables terminal focus reporting (DEC private mode `1004`) and watches for focus-in/out events. It only suppresses a notification once it has positively observed that the tab is focused; if focus events never arrive, it errs on the side of notifying.
+**Focus detection.** To avoid notifying you when you *are* looking at the tab, the extension enables terminal focus reporting (DEC private mode `1004`) and watches for focus-in/out events. Terminals send these events only when focus changes, so the extension assumes the tab is focused until it sees a focus-out; it notifies only while the tab is known to be unfocused.
 
 > **tmux users (e.g. tmux inside Ghostty):** tmux only forwards focus events to pi when focus reporting is enabled in your tmux config. Add this to `~/.tmux.conf`:
 >
@@ -368,7 +368,7 @@ Notifications are delivered with the platform-native notifier and therefore do n
 > set -g focus-events on
 > ```
 >
-> Ghostty supports focus reporting natively, so with that option set the full chain (Ghostty -> tmux -> pi) works and off-tab detection is accurate. Without it, tmux swallows the focus events and the extension will notify on every waiting prompt regardless of which pane/window is active.
+> Ghostty supports focus reporting natively, so with that option set the full chain (Ghostty -> tmux -> pi) works and off-tab detection is accurate. Without it, tmux swallows the focus events and the extension never sees a focus-out, so it sends no notifications.
 
 ### Auto Permission Mode
 

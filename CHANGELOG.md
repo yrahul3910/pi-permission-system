@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop notifications no longer fire while the tab is focused but no focus event has arrived yet. Terminals report focus only on change, so the extension now assumes the tab is focused until it sees a focus-out. Without focus reporting (tmux without `focus-events on`), no notifications are sent.
+
 ## [0.9.0+upstream.0.8.0] - 2026-10-01
 
 This fork release is based on upstream 0.8.0. The version before `+` tracks fork releases; `upstream.0.8.0` identifies the upstream base and does not affect SemVer precedence.

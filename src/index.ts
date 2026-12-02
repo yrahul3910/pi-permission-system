@@ -323,21 +323,16 @@ function buildDesktopNotificationBody(message: string): string {
 
 /**
  * Fires a desktop notification for a waiting permission prompt when the user is
- * not looking at this terminal tab. We only suppress the notification when we
- * have positively observed that the tab is focused; if focus reporting is
- * unavailable (e.g. tmux without `focus-events on`), we still notify so the user
- * is not left waiting silently.
+ * not looking at this terminal tab. Terminals report focus only when it changes,
+ * so until the first focus-out the tracker assumes the tab is focused. Without
+ * focus reporting (e.g. tmux without `focus-events on`), no prompt notifies.
  */
 function notifyPermissionWaitingIfUnfocused(message: string): void {
   if (!extensionConfig.desktopNotifications) {
     return;
   }
 
-  if (
-    focusTracker &&
-    focusTracker.hasObservedFocusEvents() &&
-    focusTracker.isFocused()
-  ) {
+  if (focusTracker?.isFocused()) {
     return;
   }
 
