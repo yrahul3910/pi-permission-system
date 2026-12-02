@@ -5,8 +5,10 @@ import { spawn, spawnSync } from "node:child_process";
  *
  * Focus tracking uses the DEC private mode 1004 "focus reporting" escape
  * sequence. When enabled, terminals emit `ESC [ I` when the window/tab gains
- * focus and `ESC [ O` when it loses focus. We observe these via the extension
- * `onTerminalInput` hook and strip them so they never leak into the editor.
+ * focus and `ESC [ O` when it loses focus. pi's alt-screen TUI consumes these
+ * events before extension `onTerminalInput` handlers run, so we also watch stdin
+ * passively to see them. The `onTerminalInput` handler strips them so they
+ * never leak into the editor when the TUI does not consume them.
  *
  * IMPORTANT for tmux users: tmux only forwards focus events to the running
  * program when `focus-events` is enabled in the tmux config:
@@ -15,9 +17,8 @@ import { spawn, spawnSync } from "node:child_process";
  *
  * Ghostty (and most modern terminals) support focus reporting natively, so with
  * that tmux option set the full chain Ghostty -> tmux -> pi works. Without it,
- * tmux swallows the focus events and this module conservatively assumes the tab
- * is focused (so it simply never fires a "background" notification rather than
- * firing spuriously).
+ * tmux swallows the focus events and this module assumes the tab is focused,
+ * so it never fires a "background" notification.
  *
  * Desktop notifications are delivered by spawning the platform notifier
  * (osascript / notify-send / PowerShell). This intentionally bypasses the
@@ -34,6 +35,14 @@ const FOCUS_EVENT_REGEX = /\x1b[\[O]([IO])/g;
 
 export type NotificationSender = (title: string, message: string) => void;
 
+type InputDataListener = (chunk: string | Buffer) => void;
+
+/** The part of a readable stream (such as process.stdin) the tracker watches. */
+export interface FocusInputSource {
+  on(event: "data", listener: InputDataListener): unknown;
+  removeListener(event: "data", listener: InputDataListener): unknown;
+}
+
 export interface TerminalFocusTrackerOptions {
   /** Registers a raw terminal input observer. Return value unsubscribes. */
   onTerminalInput?: (
@@ -43,6 +52,8 @@ export interface TerminalFocusTrackerOptions {
   ) => () => void;
   /** Writes a raw control sequence to the terminal (defaults to process.stdout). */
   write?: (data: string) => void;
+  /** Stream watched passively for focus events (defaults to process.stdin). */
+  input?: FocusInputSource;
 }
 
 export interface TerminalFocusTracker {
@@ -76,26 +87,42 @@ export function startTerminalFocusTracker(
   let focused = true;
   let observedFocusEvents = false;
   let unsubscribe: (() => void) | null = null;
+  let stopWatchingInput: (() => void) | null = null;
   let disposed = false;
+
+  /** Applies any focus events in `data`; returns whether there were any. */
+  const recordFocusEvents = (data: string): boolean => {
+    if (!data.includes("\x1b")) {
+      return false;
+    }
+
+    let sawFocusEvent = false;
+    FOCUS_EVENT_REGEX.lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = FOCUS_EVENT_REGEX.exec(data)) !== null) {
+      sawFocusEvent = true;
+      observedFocusEvents = true;
+      focused = match[1] === "I";
+    }
+
+    return sawFocusEvent;
+  };
 
   if (typeof options.onTerminalInput === "function") {
     write(ENABLE_FOCUS_REPORTING);
 
+    const input = options.input ?? process.stdin;
+
+    const onInputData: InputDataListener = (chunk) => {
+      recordFocusEvents(chunk.toString());
+    };
+
+    input.on("data", onInputData);
+    stopWatchingInput = () => input.removeListener("data", onInputData);
+
     unsubscribe = options.onTerminalInput((data) => {
-      if (!data.includes("\x1b")) {
-        return undefined;
-      }
-
-      let sawFocusEvent = false;
-      FOCUS_EVENT_REGEX.lastIndex = 0;
-      let match: RegExpExecArray | null;
-      while ((match = FOCUS_EVENT_REGEX.exec(data)) !== null) {
-        sawFocusEvent = true;
-        observedFocusEvents = true;
-        focused = match[1] === "I";
-      }
-
-      if (!sawFocusEvent) {
+      if (!recordFocusEvents(data)) {
         return undefined;
       }
 
@@ -126,6 +153,9 @@ export function startTerminalFocusTracker(
         }
         unsubscribe = null;
       }
+
+      stopWatchingInput?.();
+      stopWatchingInput = null;
       write(DISABLE_FOCUS_REPORTING);
     },
   };

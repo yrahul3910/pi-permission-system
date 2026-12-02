@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
 import { startTerminalFocusTracker } from "../src/desktop-notification.js";
 import { runTest } from "./test-harness.js";
@@ -9,8 +10,10 @@ function createHarness() {
   let handler: Handler | null = null;
   let unsubscribed = false;
   const writes: string[] = [];
+  const input = new EventEmitter();
 
   const tracker = startTerminalFocusTracker({
+    input,
     onTerminalInput: (registered) => {
       handler = registered;
       return () => {
@@ -25,6 +28,7 @@ function createHarness() {
   return {
     tracker,
     writes,
+    input,
     isUnsubscribed: () => unsubscribed,
     send: (data: string) => {
       assert.ok(handler, "expected a terminal input handler to be registered");
@@ -79,11 +83,20 @@ runTest("focus tracker ignores unrelated input", () => {
   assert.equal(harness.tracker.isFocused(), true);
 });
 
+runTest("focus tracker sees focus events on stdin that the TUI consumed", () => {
+  const harness = createHarness();
+  harness.input.emit("data", "\x1b[O");
+  assert.equal(harness.tracker.isFocused(), false);
+  harness.input.emit("data", Buffer.from("\x1b[I"));
+  assert.equal(harness.tracker.isFocused(), true);
+});
+
 runTest("focus tracker disables reporting and unsubscribes on dispose", () => {
   const harness = createHarness();
   harness.tracker.dispose();
   assert.ok(harness.writes.includes("\x1b[?1004l"));
   assert.equal(harness.isUnsubscribed(), true);
+  assert.equal(harness.input.listenerCount("data"), 0);
 });
 
 runTest("focus tracker without onTerminalInput reports focused and observes nothing", () => {

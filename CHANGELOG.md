@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Desktop notifications no longer fire while the tab is focused but no focus event has arrived yet. Terminals report focus only on change, so the extension now assumes the tab is focused until it sees a focus-out. Without focus reporting (tmux without `focus-events on`), no notifications are sent.
+- Focus tracking now works with pi's alt-screen TUI, which consumes focus events before extension `onTerminalInput` handlers see them. The tracker also watches stdin passively, so a focus-out is seen and a permission prompt notifies while you are away.
 
 ## [0.9.0+upstream.0.8.0] - 2026-10-01
 
